@@ -8,6 +8,8 @@ struct FullScreenChartView: View {
     @Bindable var session: MarketSession
     let store: SeedStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.verticalSizeClass) private var vSize
 
     @AppStorage("seed.chartStyle") private var chartStyleRaw = ChartStyle.candle.rawValue
     @AppStorage("seed.chartZoom") private var visibleCandles = 40
@@ -59,15 +61,18 @@ struct FullScreenChartView: View {
                 }
             }
             Spacer()
-            Button {
-                isLandscape.toggle()
-                requestOrientation(isLandscape ? .landscapeRight : .portrait)
-            } label: {
-                Image(systemName: "rectangle.landscape.rotate")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(SeedTheme.textPrimary)
-                    .frame(width: 34, height: 34)
-                    .background(SeedTheme.card, in: Circle())
+            // iPhone Duo 안쪽 화면은 방향 고정 요청을 따르지 않고 이미 넓다 — 회전 버튼 불필요
+            if !(hSize == .regular && vSize == .regular) {
+                Button {
+                    isLandscape.toggle()
+                    requestOrientation(isLandscape ? .landscapeRight : .portrait)
+                } label: {
+                    Image(systemName: "rectangle.landscape.rotate")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(SeedTheme.textPrimary)
+                        .frame(width: 34, height: 34)
+                        .background(SeedTheme.card, in: Circle())
+                }
             }
         }
         .padding(.horizontal, 16)

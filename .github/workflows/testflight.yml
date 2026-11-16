@@ -22,10 +22,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Xcode 26 선택
+      - name: Xcode 27 선택
         run: |
-          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE"; fi
+          XCODE=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          # 구 SDK로 빌드하면 iPhone Duo 안쪽 화면에서 레터박스된다 — 기본 Xcode로 조용히 넘어가지 않게 막는다
+          [ -n "$XCODE" ] || { echo "Xcode 27 not found on runner"; exit 1; }
+          sudo xcode-select -s "$XCODE"
           xcodebuild -version
 
       - name: TutorSecrets 복원

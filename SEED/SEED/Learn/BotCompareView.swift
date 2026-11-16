@@ -135,9 +135,11 @@ struct BotCompareView: View {
         }
         .fullScreenCover(isPresented: $showsRematch) {
             ChaseRematchView()
+                .readableColumn()
         }
         .fullScreenCover(isPresented: $showsArena) {
             ArenaView()
+                .readableColumn()
         }
     }
 

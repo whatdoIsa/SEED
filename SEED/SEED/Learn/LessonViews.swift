@@ -57,6 +57,7 @@ struct LessonListView: View {
         .background(SeedTheme.background)
         .fullScreenCover(item: $activeLesson) { lesson in
             LessonFlowView(lesson: lesson, store: store)
+                .readableColumn()
         }
         .sheet(item: $selectedTrack) { track in
             TrackDetailView(store: store, track: track)
@@ -69,15 +70,19 @@ struct LessonListView: View {
         }
         .fullScreenCover(isPresented: $showsDailyMarket) {
             DailyMarketView(store: store)
+                .readableColumn()
         }
         .fullScreenCover(isPresented: $showsChallengeArena) {
             ArenaView()
+                .readableColumn()
         }
         .fullScreenCover(isPresented: $showsChallengeRematch) {
             BotCompareView(store: store)
+                .readableColumn()
         }
         .fullScreenCover(isPresented: $showsChallengeLab) {
             QuantBuilderView(store: store)
+                .readableColumn()
         }
     }
 

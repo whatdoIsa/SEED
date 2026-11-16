@@ -78,6 +78,7 @@ struct QuantBuilderView: View {
         .background(SeedTheme.background)
         .fullScreenCover(item: $deepDive) { lesson in
             LessonFlowView(lesson: lesson, store: store)
+                .readableColumn()
         }
     }
 

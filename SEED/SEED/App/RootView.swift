@@ -18,6 +18,7 @@ struct RootView: View {
                 mainTabs
             } else {
                 OnboardingView(store: store)
+                    .readableColumn()
                     .onAppear { Analytics.log(.onboardingStart) }
             }
         }
@@ -53,15 +54,19 @@ struct RootView: View {
     private var mainTabs: some View {
         TabView(selection: $selectedTab) {
             TradingView(session: session, store: store)
+                .readableColumn()
                 .tabItem { Label("시장", systemImage: "chart.bar.fill") }
                 .tag(0)
             LessonListView(store: store)
+                .readableColumn()
                 .tabItem { Label("배우기", systemImage: "book.fill") }
                 .tag(1)
             ReviewReportView(store: store, session: session)
+                .readableColumn()
                 .tabItem { Label("복기", systemImage: "text.magnifyingglass") }
                 .tag(2)
             PortfolioView(session: session, store: store)
+                .readableColumn()
                 .tabItem { Label("내 주식", systemImage: "briefcase.fill") }
                 .tag(3)
         }

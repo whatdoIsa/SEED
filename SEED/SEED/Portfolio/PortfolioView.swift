@@ -184,6 +184,7 @@ struct PortfolioView: View {
         }
         .fullScreenCover(isPresented: $showsAutopsy) {
             AutopsyView(store: store, session: session)
+                .readableColumn()
         }
     }
 

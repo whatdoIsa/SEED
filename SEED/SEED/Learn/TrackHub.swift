@@ -173,6 +173,7 @@ struct TrackDetailView: View {
         .background(SeedTheme.background)
         .fullScreenCover(item: $activeLesson) { lesson in
             LessonFlowView(lesson: lesson, store: store)
+                .readableColumn()
         }
         .sheet(item: $summaryLesson, onDismiss: {
             // dismiss 애니메이션과 같은 런루프에서 커버를 올리면 간헐적으로 무시된다 —
@@ -441,6 +442,7 @@ struct LibraryView: View {
         .background(SeedTheme.background)
         .fullScreenCover(item: $activeLesson) { lesson in
             LessonFlowView(lesson: lesson, store: store)
+                .readableColumn()
         }
         .sheet(item: $summaryLesson, onDismiss: {
             // dismiss 애니메이션과 같은 런루프에서 커버를 올리면 간헐적으로 무시된다 —
@@ -458,9 +460,11 @@ struct LibraryView: View {
         .sheet(isPresented: $showsGlossary) { GlossaryView() }
         .fullScreenCover(isPresented: $showsBotCompare) {
             BotCompareView(store: store)
+                .readableColumn()
         }
         .fullScreenCover(isPresented: $showsQuantBuilder) {
             QuantBuilderView(store: store)
+                .readableColumn()
         }
     }
 

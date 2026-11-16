@@ -1,4 +1,5 @@
 import SwiftUI
+import JurinKit
 
 /// 앱 최상위 — 탭 구조. 배우기·복기 탭은 해당 마일스톤에서 추가된다.
 struct RootView: View {
@@ -14,7 +15,7 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if store.progress.onboardingDone {
+            if store.progress.onboardingDone || (Self.capture != nil && Self.capture != "onboarding") {
                 mainTabs
             } else {
                 OnboardingView(store: store)
@@ -72,6 +73,7 @@ struct RootView: View {
         }
         .tint(SeedTheme.textPrimary)
         .environment(purchases)
+        .modifier(CaptureHook(session: session, store: store, purchases: purchases, selectedTab: $selectedTab))
         .onOpenURL { url in
             // 위젯 딥링크: seed://daily → 배우기 탭 + 오늘의 장
             guard url.scheme == "seed", url.host() == "daily" else { return }
@@ -81,6 +83,39 @@ struct RootView: View {
             DeepLinkRelay.pendingDailyMarket = true
             NotificationCenter.default.post(name: .seedOpenDailyMarket, object: nil)
         }
+    }
+}
+
+extension RootView {
+    // 임시(Duo 캡처 전용, 확인 후 삭제): SEED_CAPTURE 환경변수로 탭·시트 직행
+    static var capture: String? {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["SEED_CAPTURE"]
+        #else
+        nil
+        #endif
+    }
+}
+
+private struct CaptureHook: ViewModifier {
+    let session: MarketSession
+    let store: SeedStore
+    let purchases: PurchaseStore
+    @Binding var selectedTab: Int
+
+    private func on(_ name: String) -> Binding<Bool> { .constant(RootView.capture == name) }
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                if let c = RootView.capture, c.hasPrefix("tab"), let n = Int(c.dropFirst(3)) { selectedTab = n }
+            }
+            .sheet(isPresented: on("order")) { OrderSheet(session: session, side: .buy) { _, _, _ in } }
+            .sheet(isPresented: on("paywall")) { TrackPaywallSheet(purchases: purchases, source: "capture") }
+            .sheet(isPresented: on("refill")) { RefillSheet(purchases: purchases, source: "capture") }
+            .sheet(isPresented: on("promise")) { SeasonPromiseSheet(store: store) }
+            .sheet(isPresented: on("why")) { WhySyntheticSheet().presentationDetents([.height(500)]) }
+            .fullScreenCover(isPresented: on("chart")) { FullScreenChartView(session: session, store: store) }
     }
 }
 

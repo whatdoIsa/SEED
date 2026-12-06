@@ -88,3 +88,12 @@ struct SheetCloseButton: View {
         .accessibilityLabel("닫기")
     }
 }
+
+extension View {
+    /// 넓은 화면(iPhone Duo 안쪽 화면·가로 모드)에서 본문 폭을 제한하고 남는 양옆은 배경색으로 채운다.
+    func readableColumn(maxWidth: CGFloat = 640) -> some View {
+        frame(maxWidth: maxWidth)
+            .frame(maxWidth: .infinity)
+            .background(SeedTheme.background)
+    }
+}

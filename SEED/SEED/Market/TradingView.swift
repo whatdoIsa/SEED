@@ -27,6 +27,13 @@ struct TradingView: View {
     @AppStorage("seed.chartZoom") private var visibleCandles = 40
     @State private var pinchBaseCount: Int?
     @State private var showsFullChart = false
+    @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.verticalSizeClass) private var vSize
+    @State private var containerHeight: CGFloat = 0
+
+    /// 넓은 화면(iPhone Duo 안쪽 화면): 호가를 탭 뒤에 숨기지 않고 차트 아래 왼쪽 열에 늘 보인다.
+    /// 세로도 regular여야 한다 — Pro Max 가로(폭 regular·높이 compact)에선 차트 자리가 사라진다.
+    private var isWide: Bool { hSize == .regular && vSize == .regular }
 
     private var chartStyle: ChartStyle {
         ChartStyle(rawValue: chartStyleRaw) ?? .candle
@@ -165,8 +172,16 @@ struct TradingView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.bottom, 4)
             }
-            portfolioStrip
-            orderButtons
+            if isWide {
+                wideControls
+            } else {
+                portfolioStrip
+                orderButtons
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { containerHeight = $0 }
+        .onChange(of: isWide, initial: true) { _, wide in
+            if wide && marketTab == 1 { marketTab = 0 }
         }
         .animation(.snappy(duration: 0.3), value: miniReviewText)
         .onAppear { hasTraded = store.tradeCount() > 0 }
@@ -403,7 +418,8 @@ struct TradingView: View {
 
     private var marketTabPicker: some View {
         HStack(spacing: 16) {
-            ForEach(Array(["차트", "호가", "정보"].enumerated()), id: \.offset) { index, title in
+            let tabs = isWide ? [(0, "차트"), (2, "정보")] : [(0, "차트"), (1, "호가"), (2, "정보")]
+            ForEach(tabs, id: \.0) { index, title in
                 Button {
                     marketTab = index
                 } label: {
@@ -527,7 +543,10 @@ struct TradingView: View {
         let portfolio = session.engine.portfolio
         let price = session.engine.lastPrice
         let unrealized = portfolio.unrealizedPnL(at: price)
-        return HStack(spacing: 16) {
+        // 넓은 화면의 오른쪽 열은 폭이 좁아 지표를 세로로 쌓는다
+        let layout = isWide ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                            : AnyLayout(HStackLayout(spacing: 16))
+        return layout {
             metric("현금", "\(portfolio.cash.formatted())원")
             if portfolio.qty > 0 {
                 // 보유분은 주 수가 아니라 "지금 팔면 얼마"가 결정의 단위 — 평가금액을 함께
@@ -539,8 +558,9 @@ struct TradingView: View {
             } else {
                 metric("보유", "0주")
             }
-            Spacer()
+            if !isWide { Spacer() }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(SeedTheme.band)
@@ -551,6 +571,33 @@ struct TradingView: View {
             Text(label).font(.system(size: 11)).foregroundStyle(SeedTheme.textSecondary)
             Text(value).font(.system(size: 13, weight: .semibold)).foregroundStyle(color)
         }
+    }
+
+    // MARK: 넓은 화면 하단 — 호가 | 계좌·매매, 두 열 사이 간격이 화면 가운데(접힘선)에 온다
+
+    private var wideControls: some View {
+        HStack(alignment: .top, spacing: 24) {
+            Group {
+                if store.progress.unlockLevel >= UnlockLevel.orderBook {
+                    ScrollView { OrderBookView(engine: session.engine) }
+                } else {
+                    OrderBookLockedView()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+            VStack(spacing: 0) {
+                portfolioStrip
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                Spacer(minLength: 8)
+                orderButtons
+                    .padding(.horizontal, -12)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(height: min(380, max(240, containerHeight * 0.42)))
     }
 
     // MARK: 주문 버튼 (한국식: 매도 파랑 / 매수 빨강)

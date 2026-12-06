@@ -12,6 +12,7 @@ struct LessonListView: View {
     @State private var showsChallengeArena = false
     @State private var showsChallengeRematch = false
     @State private var showsChallengeLab = false
+    @Environment(\.horizontalSizeClass) private var hSize
 
     var body: some View {
         ScrollView {
@@ -39,8 +40,13 @@ struct LessonListView: View {
 
                 // ── 트랙: 교과서 진열대 — 목차는 카드 안으로
                 sectionHeader("트랙", subtitle: "한 트랙 = 한 주제 · 탭해서 목차 열기")
-                ForEach(TrackCatalog.all) { track in
-                    trackCard(track, isCurrent: next?.track.id == track.id)
+                // 넓은 화면(iPhone Duo 안쪽 화면)은 2열 — 열 간격이 화면 가운데(접힘선)에 온다
+                let columns = Array(repeating: GridItem(.flexible(), spacing: 24, alignment: .top),
+                                    count: hSize == .regular ? 2 : 1)
+                LazyVGrid(columns: columns, spacing: 14) {
+                    ForEach(TrackCatalog.all) { track in
+                        trackCard(track, isCurrent: next?.track.id == track.id)
+                    }
                 }
 
                 // ── 라이브러리: 순서 없는 것들은 한 장으로

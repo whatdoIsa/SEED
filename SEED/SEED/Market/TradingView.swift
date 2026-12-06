@@ -28,10 +28,12 @@ struct TradingView: View {
     @State private var pinchBaseCount: Int?
     @State private var showsFullChart = false
     @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.verticalSizeClass) private var vSize
     @State private var containerHeight: CGFloat = 0
 
     /// 넓은 화면(iPhone Duo 안쪽 화면): 호가를 탭 뒤에 숨기지 않고 차트 아래 왼쪽 열에 늘 보인다.
-    private var isWide: Bool { hSize == .regular }
+    /// 세로도 regular여야 한다 — Pro Max 가로(폭 regular·높이 compact)에선 차트 자리가 사라진다.
+    private var isWide: Bool { hSize == .regular && vSize == .regular }
 
     private var chartStyle: ChartStyle {
         ChartStyle(rawValue: chartStyleRaw) ?? .candle

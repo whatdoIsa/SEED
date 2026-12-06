@@ -2,12 +2,9 @@ import SwiftUI
 
 /// 시즌 아카이브 — "눈이 생긴다"의 증명 화면.
 /// 시즌별 수익률을 나란히 놓아 성장(또는 교훈)을 보여준다.
-/// 최근 완결 시즌 1개는 무료, 그 이전 역사는 Pro.
 struct SeasonArchiveView: View {
     let store: SeedStore
-    @Environment(PurchaseStore.self) private var purchases
     @Environment(\.dismiss) private var dismiss
-    @State private var showsPaywall = false
 
     var body: some View {
         let seasons = store.pastSeasons()
@@ -37,22 +34,14 @@ struct SeasonArchiveView: View {
                     emptyState
                 } else {
                     growthChart(seasons)
-                    ForEach(Array(seasons.enumerated().reversed()), id: \.element.number) { index, season in
-                        // 가장 최근 완결 시즌은 무료, 이전 역사는 Pro
-                        let locked = !purchases.isPro && index < seasons.count - 1
-                        seasonRow(season, locked: locked)
+                    ForEach(seasons.reversed(), id: \.number) { season in
+                        seasonRow(season)
                     }
                 }
             }
             .padding(16)
         }
         .background(SeedTheme.background)
-        .sheet(isPresented: $showsPaywall) {
-            RefillSheet(purchases: purchases,
-                        title: "성장의 전체 역사 보기",
-                        subtitle: "지난 모든 시즌의 기록과 규칙은 Pro에서 열려요.",
-                        source: "season_archive")
-        }
     }
 
     private var emptyState: some View {
@@ -109,59 +98,36 @@ struct SeasonArchiveView: View {
         .background(SeedTheme.card, in: RoundedRectangle(cornerRadius: 14))
     }
 
-    private func seasonRow(_ season: Season, locked: Bool) -> some View {
+    private func seasonRow(_ season: Season) -> some View {
         let pct: Double = {
             guard let end = season.endEquity, season.startCash > 0 else { return 0 }
             return Double(end - season.startCash) / Double(season.startCash) * 100
         }()
 
-        return Button {
-            if locked { showsPaywall = true }
-        } label: {
-            HStack(spacing: 12) {
-                Text("S\(season.number)")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(SeedTheme.violetDeep)
-                    .frame(width: 34, height: 34)
-                    .background(SeedTheme.violetTint, in: Circle())
-                VStack(alignment: .leading, spacing: 3) {
-                    if locked {
-                        Text("시즌 \(season.number)")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(SeedTheme.textSecondary)
-                        HStack(spacing: 4) {
-                            Image(systemName: "lock.fill").font(.system(size: 10))
-                            Text("Pro에서 열려요")
-                                .font(.system(size: 12))
-                        }
-                        .foregroundStyle(SeedTheme.textSecondary)
-                    } else {
-                        HStack(spacing: 6) {
-                            Text("시즌 \(season.number)")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(SeedTheme.textPrimary)
-                            Text("\(pct >= 0 ? "+" : "")\(pct.formatted(.number.precision(.fractionLength(1))))%")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(SeedTheme.pnl(pct))
-                        }
-                        Text(season.carriedRule.flatMap { $0.isEmpty ? nil : "가져간 규칙 · \($0)" }
-                             ?? "가져간 규칙 없음")
-                            .font(.system(size: 12))
-                            .foregroundStyle(SeedTheme.textSecondary)
-                            .lineLimit(1)
-                    }
+        return HStack(spacing: 12) {
+            Text("S\(season.number)")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(SeedTheme.violetDeep)
+                .frame(width: 34, height: 34)
+                .background(SeedTheme.violetTint, in: Circle())
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text("시즌 \(season.number)")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(SeedTheme.textPrimary)
+                    Text("\(pct >= 0 ? "+" : "")\(pct.formatted(.number.precision(.fractionLength(1))))%")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(SeedTheme.pnl(pct))
                 }
-                Spacer()
-                if locked {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12))
-                        .foregroundStyle(SeedTheme.textSecondary)
-                }
+                Text(season.carriedRule.flatMap { $0.isEmpty ? nil : "가져간 규칙 · \($0)" }
+                     ?? "가져간 규칙 없음")
+                    .font(.system(size: 12))
+                    .foregroundStyle(SeedTheme.textSecondary)
+                    .lineLimit(1)
             }
-            .padding(13)
-            .background(SeedTheme.card.opacity(locked ? 0.6 : 1),
-                        in: RoundedRectangle(cornerRadius: 13))
+            Spacer()
         }
-        .buttonStyle(.plain)
+        .padding(13)
+        .background(SeedTheme.card, in: RoundedRectangle(cornerRadius: 13))
     }
 }

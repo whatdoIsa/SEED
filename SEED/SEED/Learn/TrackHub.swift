@@ -83,14 +83,12 @@ enum NextLessonFinder {
         let track: TrackDef
         /// 하루 1레슨 몫을 이미 써서 내일 열리는 상태
         var waitsForTomorrow = false
-        /// 소장/Pro가 없어 페이월이 필요한 상태
-        var needsPurchase = false
     }
 
     /// 우선 트랙 하나만 안내한다: 진행 중인 트랙 1이 있으면 끝까지 트랙 1 기준
     /// (오늘 몫을 마쳤으면 "완료·내일 예고" — 다른 트랙을 들이밀지 않는다).
     /// 트랙 2는 트랙 1을 완주한 뒤에만 다음 여정으로 제안된다.
-    static func next(store: SeedStore, ownsETFTrack: Bool) -> Candidate? {
+    static func next(store: SeedStore) -> Candidate? {
         let mainDone = TrackCatalog.stockBasics.doneCount(store: store)
         let paceExhausted = mainDone >= 3 && store.mainLessonsCompletedToday() >= 1
 
@@ -98,18 +96,14 @@ enum NextLessonFinder {
             return Candidate(lesson: mainNext, track: TrackCatalog.stockBasics,
                              waitsForTomorrow: paceExhausted)
         }
-        return nextInETF(store: store, ownsETFTrack: ownsETFTrack)
+        return nextInETF(store: store)
     }
 
-    private static func nextInETF(store: SeedStore, ownsETFTrack: Bool) -> Candidate? {
-        let lessons = TrackCatalog.etf.lessons
-        guard let index = lessons.firstIndex(where: { !store.isLessonDone($0.id) }) else {
+    private static func nextInETF(store: SeedStore) -> Candidate? {
+        guard let lesson = TrackCatalog.etf.lessons.first(where: { !store.isLessonDone($0.id) }) else {
             return nil
         }
-        let lesson = lessons[index]
-        let reachable = ownsETFTrack || lesson.id == ETFTrackCatalog.freeLessonId
-        return Candidate(lesson: lesson, track: TrackCatalog.etf,
-                         needsPurchase: !reachable)
+        return Candidate(lesson: lesson, track: TrackCatalog.etf)
     }
 }
 
@@ -118,32 +112,17 @@ enum NextLessonFinder {
 struct TrackDetailView: View {
     let store: SeedStore
     let track: TrackDef
-    @Environment(PurchaseStore.self) private var purchases
     @Environment(\.dismiss) private var dismiss
     @State private var activeLesson: LessonDef?
     @State private var summaryLesson: LessonDef?
     /// 요약 시트 '전체 다시 보기' 예약 — 시트 dismiss 완료 후 커버로 연다
     @State private var pendingReread: LessonDef?
-    @State private var showsTrackPaywall = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 progressBar
-                if track.kind == .etf && !purchases.ownsETFTrack {
-                    // 잠금 안내는 행마다 반복하지 않고 여기 한 번만
-                    HStack(spacing: 5) {
-                        Image(systemName: "lock.fill").font(.system(size: 10))
-                        Text("잠긴 편은 단품 소장 또는 Pro로 열려요 — 1편은 무료")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .foregroundStyle(SeedTheme.violetDeep)
-                    .padding(.horizontal, 11).padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(SeedTheme.violetTint.opacity(0.6),
-                                in: RoundedRectangle(cornerRadius: 10))
-                }
 
                 // 페이스 판정은 SwiftData fetch를 동반하므로 행마다가 아니라 렌더당 1회만
                 let paceExhausted = track.kind == .main
@@ -186,9 +165,6 @@ struct TrackDetailView: View {
                 pendingReread = lesson
             }
         }
-        .sheet(isPresented: $showsTrackPaywall) {
-            TrackPaywallSheet(purchases: purchases, source: "track_toc")
-        }
     }
 
     private var header: some View {
@@ -213,9 +189,7 @@ struct TrackDetailView: View {
     private var subtitleText: String {
         switch track.kind {
         case .main: return "무료 · 순서대로, 하루 1레슨"
-        case .etf: return purchases.ownsETFTrack
-            ? "소장 중 · 순서대로, 원하는 페이스로"
-            : "1편은 무료예요 — 지수·보수·적립식·리밸런싱"
+        case .etf: return "순서대로, 원하는 페이스로 — 지수·보수·적립식·리밸런싱"
         case .comingSoon: return track.releaseNote ?? ""
         }
     }
@@ -304,18 +278,14 @@ struct TrackDetailView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: 트랙 2 행 — 1편 무료, 이후 소장/Pro + 순서 잠금
+    // MARK: 트랙 2 행 — 순서 잠금만 (하루 페이스 없음)
 
     private func etfLessonRow(_ lesson: LessonDef, index: Int) -> some View {
         let done = store.isLessonDone(lesson.id)
-        let owned = purchases.ownsETFTrack || lesson.id == ETFTrackCatalog.freeLessonId
-        let sequenceOpen = index == 0 || store.isLessonDone(track.lessons[index - 1].id)
-        let available = owned && sequenceOpen
+        let available = index == 0 || store.isLessonDone(track.lessons[index - 1].id)
         return Button {
             if done {
                 summaryLesson = lesson
-            } else if !owned {
-                showsTrackPaywall = true
             } else if available {
                 activeLesson = lesson
             }
@@ -340,18 +310,9 @@ struct TrackDetailView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 5) {
-                        Text(lesson.title)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(available || done ? SeedTheme.textPrimary : SeedTheme.textSecondary)
-                        if index == 0 && !purchases.ownsETFTrack && !done {
-                            Text("무료")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(SeedTheme.violetDeep)
-                                .padding(.horizontal, 5).padding(.vertical, 1.5)
-                                .background(SeedTheme.violetTint, in: Capsule())
-                        }
-                    }
+                    Text(lesson.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(available || done ? SeedTheme.textPrimary : SeedTheme.textSecondary)
                     Text(done ? lesson.unlockLabel : lesson.subtitle)
                         .font(.system(size: 12))
                         .foregroundStyle(SeedTheme.textSecondary)
@@ -365,7 +326,7 @@ struct TrackDetailView: View {
             }
             .padding(14)
             .background(SeedTheme.card, in: RoundedRectangle(cornerRadius: 14))
-            .opacity(available || done || !owned ? 1 : 0.65)
+            .opacity(available || done ? 1 : 0.65)
         }
         .buttonStyle(.plain)
     }

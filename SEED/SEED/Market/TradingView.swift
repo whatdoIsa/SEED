@@ -6,9 +6,7 @@ import JurinKit
 struct TradingView: View {
     @Bindable var session: MarketSession
     let store: SeedStore
-    @Environment(PurchaseStore.self) private var purchases
     @State private var selectedETF: ETFSpec?
-    @State private var showsTrackPaywall = false
     @State private var orderSide: Side?
     @State private var lastFill: FillResult?
     @State private var orderErrorMessage: String?
@@ -293,17 +291,9 @@ struct TradingView: View {
                 // ETF (트랙 2) — 바스켓 상품은 별도 상세로 연다 (호가창이 없는 시장)
                 ForEach(ETFCatalog.all) { spec in
                     Button {
-                        if purchases.ownsETFTrack {
-                            selectedETF = spec
-                        } else {
-                            showsTrackPaywall = true
-                        }
+                        selectedETF = spec
                     } label: {
                         HStack(spacing: 4) {
-                            if !purchases.ownsETFTrack {
-                                Image(systemName: "lock.fill")
-                                    .font(.system(size: 9))
-                            }
                             Text(spec.name)
                                 .font(.system(size: 12, weight: .medium))
                             Text("ETF")
@@ -323,9 +313,6 @@ struct TradingView: View {
         .padding(.top, 8)
         .sheet(item: $selectedETF) { spec in
             ETFDetailView(session: session, store: store, spec: spec)
-        }
-        .sheet(isPresented: $showsTrackPaywall) {
-            TrackPaywallSheet(purchases: purchases, source: "market_etf")
         }
     }
 

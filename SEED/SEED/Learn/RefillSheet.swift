@@ -1,7 +1,7 @@
 import SwiftUI
 import StoreKit
 
-/// 튜터 리필·Pro 안내 시트 — 체험 소진 시 열리는 정직한 페이월.
+/// 튜터 리필·Pro 안내 시트 — 앱에서 유일한 페이월(튜터 질문만 유료).
 /// 원칙: 강매 없음, 가격·내용 명확, 무료로 남는 것도 명시.
 struct RefillSheet: View {
     let purchases: PurchaseStore
@@ -46,16 +46,12 @@ struct RefillSheet: View {
 
                 // Pro (구독)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("SEED Pro — 매달 40문 + 앞으로의 전부")
+                    Text("SEED Pro — 튜터 매달 40문")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(SeedTheme.textSecondary)
                     VStack(alignment: .leading, spacing: 6) {
-                        benefitRow("튜터 매달 40문 자동 충전")
-                        benefitRow(AICoach.isAvailable
-                            ? "AI 코치 코멘트 (복기·부검·해설)"
-                            : "AI 코치 코멘트 — 이 기기는 미지원 (iPhone 15 Pro 이상)")
-                        benefitRow("시즌 아카이브 — 전 시즌 성장 그래프")
-                        benefitRow("모든 학습 트랙 포함 (트랙 2 ETF·분산투자, 크립토 예정)")
+                        benefitRow("튜터 질문 매달 40문 자동 충전")
+                        benefitRow("남은 질문은 다음 달로 이월")
                     }
                     .padding(13)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -78,7 +74,7 @@ struct RefillSheet: View {
                         .frame(maxWidth: .infinity)
                 }
 
-                Text("구독은 언제든 App Store 설정에서 해지할 수 있어요. 트랙 1(12편)·시장·오늘의 장·아레나는 계속 무료입니다.")
+                Text("구독은 언제든 App Store 설정에서 해지할 수 있어요. 모든 학습 트랙·시장·오늘의 장·아레나·AI 코치 코멘트는 무료입니다.")
                     .font(.system(size: 10))
                     .foregroundStyle(SeedTheme.textSecondary.opacity(0.7))
                     .lineSpacing(4)

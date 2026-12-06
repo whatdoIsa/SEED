@@ -1,20 +1,17 @@
 import Foundation
 
-/// 트랙 2 — ETF·분산투자 (유료: 단품 ₩5,000 영구 소장 또는 Pro).
-/// 1편은 무료 맛보기. 순서 잠금은 있지만 하루 1레슨 페이스는 없다 (산 사람은 몰아 읽어도 된다).
+/// 트랙 2 — ETF·분산투자 (무료).
+/// 순서 잠금은 있지만 하루 1레슨 페이스는 없다 (몰아 읽어도 된다).
 /// order 201+ — 레벨(도구 해금)과 무관, 본편 페이스 카운트에도 잡히지 않는다.
 enum ETFTrackCatalog {
 
     static let all: [LessonDef] = [what, index, fee, nav, correlation, dca, rebalance, graduation]
 
-    /// 무료로 열리는 첫 편
-    static var freeLessonId: String { what.id }
-
     static func contains(_ id: String) -> Bool {
         all.contains { $0.id == id }
     }
 
-    // MARK: 1 — 바구니 (무료)
+    // MARK: 1 — 바구니
 
     static let what = LessonDef(
         id: "etf.what",

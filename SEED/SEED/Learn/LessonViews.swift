@@ -4,8 +4,6 @@ import SwiftUI
 
 struct LessonListView: View {
     let store: SeedStore
-    @Environment(PurchaseStore.self) private var purchases
-    @State private var showsTrackPaywall = false
     @State private var activeLesson: LessonDef?
     @State private var showsDailyMarket = false
     @State private var quiz: QuizQuestion?
@@ -24,8 +22,7 @@ struct LessonListView: View {
 
                 // ── 오늘의 루틴: 복습 → 레슨 → 오늘의 장, 카드 한 장에 (하루 3탭)
                 // (다음 레슨·퀴즈 계산은 SwiftData fetch를 동반하므로 렌더당 1회만)
-                let next = NextLessonFinder.next(store: store,
-                                                 ownsETFTrack: purchases.ownsETFTrack)
+                let next = NextLessonFinder.next(store: store)
                 let todaysQuiz = QuizCatalog.todaysQuiz(store: store)
                 let quizDone = QuizRecord.doneToday
                 let dailyDone = store.isLessonDone(DailyMarket.id())
@@ -63,13 +60,9 @@ struct LessonListView: View {
         }
         .sheet(item: $selectedTrack) { track in
             TrackDetailView(store: store, track: track)
-                .environment(purchases)
         }
         .sheet(isPresented: $showsLibrary) {
             LibraryView(store: store)
-        }
-        .sheet(isPresented: $showsTrackPaywall) {
-            TrackPaywallSheet(purchases: purchases, source: "learn_hero")
         }
         .sheet(item: $quiz) { question in
             MorningQuizSheet(quiz: question)
@@ -207,21 +200,15 @@ struct LessonListView: View {
             }
 
             if let next {
-                routineRow(icon: next.needsPurchase ? "lock.fill" : "play.fill",
+                routineRow(icon: "play.fill",
                            title: next.waitsForTomorrow
                                ? "오늘 레슨 완료"
                                : "다음 레슨 — \(next.lesson.title)",
                            subtitle: next.waitsForTomorrow
                                ? "내일 이어져요 — 배운 걸 오늘의 장에서 써보세요"
-                               : (next.needsPurchase
-                                  ? "단품 소장 또는 Pro로 이어가기"
-                                  : "트랙 \(next.track.number) · \(next.lesson.duration)"),
+                               : "트랙 \(next.track.number) · \(next.lesson.duration)",
                            done: next.waitsForTomorrow) {
-                    if next.needsPurchase {
-                        showsTrackPaywall = true
-                    } else {
-                        activeLesson = next.lesson
-                    }
+                    activeLesson = next.lesson
                 }
                 Divider().padding(.vertical, 2)
             }
@@ -307,12 +294,6 @@ struct LessonListView: View {
                         Text("졸업")
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(SeedTheme.up)
-                    } else if track.kind == .etf && !purchases.ownsETFTrack {
-                        Text("1편 무료")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(SeedTheme.violetDeep)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(SeedTheme.violetTint, in: Capsule())
                     } else {
                         Text("\(done)/\(total)")
                             .font(.system(size: 12, weight: .semibold))
@@ -852,7 +833,7 @@ struct LessonCompletionView: View {
                             Text("다음 여정 — 트랙 2 · ETF·분산투자")
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(SeedTheme.textPrimary)
-                            Text("종목을 고르지 않는 투자 · 1편은 무료예요")
+                            Text("종목을 고르지 않는 투자 · 8편")
                                 .font(.system(size: 12))
                                 .foregroundStyle(SeedTheme.textSecondary)
                         }

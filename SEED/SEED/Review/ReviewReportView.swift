@@ -10,7 +10,6 @@ struct ReviewReportView: View {
     @State private var showsArchive = false
     /// 상세(지도·습관) 접기 — 첫 화면의 정보량을 문장·숫자·행동 하나로 절제한다
     @State private var showsDetail = false
-    @Environment(PurchaseStore.self) private var purchases
     /// 방문 시점 스냅샷 — 복기는 회고 화면이라 실시간 갱신이 필요 없다.
     /// body에서 store 집계·session.engine.candles를 직접 읽으면 캔들 마감마다
     /// SwiftData 페치 ~8회가 재실행된다. 탭 재방문(onAppear) 때만 새로 계산한다.
@@ -125,12 +124,11 @@ struct ReviewReportView: View {
                         cacheKey: weeklyCacheKey,
                         fingerprint: weeklyFingerprint(tradeCount: tradeCount),
                         prompt: reviewPrompt(snap: snap),
-                        maxTokens: 300,
-                        offersTrial: true
+                        maxTokens: 300
                     )
                     // 룰 코치는 AI 코멘트가 보이는 상황에선 숨긴다 — 같은 얘기 두 번 금지.
-                    // (비Pro·미지원 기기에선 이 카드가 유일한 코칭이므로 유지)
-                    if !aiCoachShowsComment(tradeCount: tradeCount) {
+                    // (미지원 기기에선 이 카드가 유일한 코칭이므로 유지)
+                    if !AICoach.isAvailable {
                         coachCard(worst: worst, tradeCount: tradeCount)
                     }
 
@@ -206,22 +204,13 @@ struct ReviewReportView: View {
         .onAppear { Analytics.log(.reviewReportOpened) }
     }
 
-    // MARK: AI 코치 가시성 (룰 코치와의 중복 판정)
+    // MARK: AI 코치 캐시 키
 
     private var weeklyCacheKey: String {
         "weekly.\(Calendar.current.component(.year, from: .now))-\(Calendar.current.component(.weekOfYear, from: .now))"
     }
 
     private func weeklyFingerprint(tradeCount: Int) -> String { "\(tradeCount / 5)" }
-
-    /// AICoachCard가 실제 코멘트를 그리는 상황인가 — Pro+지원 기기, 또는 체험 캐시 보유.
-    /// (비Pro의 체험 제안 카드는 '판매'지 코칭이 아니므로 룰 코치와 중복이 아니다)
-    private func aiCoachShowsComment(tradeCount: Int) -> Bool {
-        guard AICoach.isAvailable else { return false }
-        if purchases.isPro { return true }
-        return AICommentCache.load(key: weeklyCacheKey,
-                                   fingerprint: weeklyFingerprint(tradeCount: tradeCount)) != nil
-    }
 
     // MARK: 상세 접기
 

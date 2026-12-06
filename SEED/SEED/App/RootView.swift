@@ -53,8 +53,9 @@ struct RootView: View {
 
     private var mainTabs: some View {
         TabView(selection: $selectedTab) {
+            // 시장 탭은 넓은 화면에서 2열(호가 | 계좌·매매)로 바뀌므로 폭을 더 쓴다
             TradingView(session: session, store: store)
-                .readableColumn()
+                .readableColumn(maxWidth: 1040)
                 .tabItem { Label("시장", systemImage: "chart.bar.fill") }
                 .tag(0)
             LessonListView(store: store)

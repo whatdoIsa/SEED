@@ -12,6 +12,8 @@ struct OrderSheet: View {
     let session: MarketSession
     let side: Side
     var allowsLimit: Bool = false
+    /// 넓은 화면에서 시트가 아니라 차트 옆 패널로 띄울 때 — 닫기는 호출자가 처리한다
+    var onClose: (() -> Void)? = nil
     let onComplete: (Result<OrderOutcome, OrderError>, TradeReasonTag, Double) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var qty = 10
@@ -31,7 +33,9 @@ struct OrderSheet: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Capsule().fill(SeedTheme.band).frame(width: 36, height: 4).padding(.top, 10)
+            if onClose == nil {
+                Capsule().fill(SeedTheme.band).frame(width: 36, height: 4).padding(.top, 10)
+            }
 
             HStack {
                 Text("\(isLimit ? "지정가" : "시장가")로 \(title)")
@@ -42,6 +46,14 @@ struct OrderSheet: View {
                     Text("지금 \(displayed.formatted())원")
                         .font(.system(size: 13))
                         .foregroundStyle(SeedTheme.textSecondary)
+                }
+                if let onClose {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 22))
+                            .foregroundStyle(SeedTheme.textSecondary.opacity(0.6))
+                    }
+                    .accessibilityLabel("주문 닫기")
                 }
             }
 
@@ -197,7 +209,7 @@ struct OrderSheet: View {
                         .map { .market($0) }
                 }
                 session.orderSheetClosed()
-                dismiss()
+                if let onClose { onClose() } else { dismiss() }
                 onComplete(result, tag, avgCostBefore)
             } label: {
                 Text(sellBlocked ? "팔 수 있는 주식이 없어요 — 대기 주문에 걸려 있어요"

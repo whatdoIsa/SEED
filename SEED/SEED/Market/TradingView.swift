@@ -29,10 +29,11 @@ struct TradingView: View {
     @State private var showsFullChart = false
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.verticalSizeClass) private var vSize
-    @State private var containerHeight: CGFloat = 0
+    /// 넓은 화면에서 사기·팔기를 누르면 시트 대신 오른쪽 절반에 주문 패널을 연다 (차트를 보며 주문)
+    @State private var panelSide: Side?
 
-    /// 넓은 화면(iPhone Duo 안쪽 화면): 호가를 탭 뒤에 숨기지 않고 차트 아래 왼쪽 열에 늘 보인다.
-    /// 세로도 regular여야 한다 — Pro Max 가로(폭 regular·높이 compact)에선 차트 자리가 사라진다.
+    /// 넓은 화면(iPhone Duo 안쪽 화면). 평소엔 휴대폰과 같은 한 열 — 넓다고 정보를 더 늘어놓지 않는다.
+    /// 세로도 regular여야 한다 — Pro Max 가로(폭 regular·높이 compact)에선 두 열을 둘 높이가 없다.
     private var isWide: Bool { hSize == .regular && vSize == .regular }
 
     private var chartStyle: ChartStyle {
@@ -69,6 +70,7 @@ struct TradingView: View {
     }
 
     var body: some View {
+        HStack(alignment: .top, spacing: 24) {
         VStack(spacing: 0) {
             symbolPicker
             header
@@ -172,20 +174,44 @@ struct TradingView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.bottom, 4)
             }
-            if isWide {
-                wideControls
-            } else {
+            if !isWide {
                 portfolioStrip
+                    .background(SeedTheme.band)
                 orderButtons
+            } else if panelSide == nil {
+                // 계좌 한 줄 | 매매 버튼 — 버튼은 접힘선 오른쪽 절반에만
+                HStack(spacing: 24) {
+                    portfolioStrip
+                    orderButtons
+                        .frame(maxWidth: .infinity)
+                }
+                .background(SeedTheme.band)
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { containerHeight = $0 }
-        .onChange(of: isWide, initial: true) { _, wide in
-            if wide && marketTab == 1 { marketTab = 0 }
+        .frame(maxWidth: .infinity)
+
+            if isWide, let side = panelSide {
+                ScrollView {
+                    OrderSheet(session: session, side: side,
+                               allowsLimit: store.progress.unlockLevel >= UnlockLevel.orderBook,
+                               onClose: { panelSide = nil },
+                               onComplete: handleOrder)
+                        .id(side)
+                }
+                .frame(maxWidth: .infinity)
+                .background(SeedTheme.background)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy(duration: 0.3), value: panelSide)
+        .onChange(of: isWide) { _, wide in
+            if !wide { panelSide = nil }
         }
         .animation(.snappy(duration: 0.3), value: miniReviewText)
         .onAppear { hasTraded = store.tradeCount() > 0 }
         .onChange(of: session.activeSymbolCode) { _, _ in
+            // 패널의 지정가는 열 때의 종목 가격 — 종목이 바뀌면 닫는다 (시트는 칩을 가려 이 문제가 없다)
+            panelSide = nil
             // 크립토 첫 진입: 색 규칙·제도 차이 교육 카드 (§16.4)
             if session.activeSpec.isCrypto,
                !UserDefaults.standard.bool(forKey: "seed.cryptoIntroSeen") {
@@ -221,47 +247,8 @@ struct TradingView: View {
         .task { session.start() }
         .sheet(item: $orderSide) { side in
             OrderSheet(session: session, side: side,
-                       allowsLimit: store.progress.unlockLevel >= UnlockLevel.orderBook) { result, tag, avgCostBefore in
-                switch result {
-                case .success(.market(let fill)):
-                    store.record(fill: fill, tag: tag, symbol: session.activeSpec.name,
-                                 avgCostBeforeOrder: avgCostBefore,
-                                 atTick: session.engine.tick,
-                                 atCandleIndex: session.engine.candles.count)
-                    session.persistState()
-                    lastFill = fill
-                    if !hasTraded {
-                        // 첫 매매 — 의미 있는 순간에 주간 복기 알림 권한을 묻는다 (B)
-                        SeedNotifications.requestThenScheduleAll(
-                            weeklyTradeCount: store.weeklyTradeCount(),
-                            dailyDoneToday: store.isLessonDone(DailyMarket.id()))
-                    }
-                    hasTraded = true
-                    showMiniReview(store.miniReview(for: tag))
-                    // 첫 수익 실현 매도 — 평가 요청 모멘트 (시트 닫힌 뒤 발동)
-                    if fill.side == .sell, avgCostBefore > 0,
-                       fill.avgFillPrice > avgCostBefore {
-                        pendingReviewMoment = .firstProfit
-                    }
-                case .success(.limit(let limitResult)):
-                    if let immediate = limitResult.immediateFill {
-                        store.record(fill: immediate, tag: tag, symbol: session.activeSpec.name,
-                                     avgCostBeforeOrder: avgCostBefore,
-                                     atTick: session.engine.tick,
-                                     atCandleIndex: session.engine.candles.count,
-                                     wasLimit: true)
-                        lastFill = immediate
-                        hasTraded = true
-                    }
-                    if let resting = limitResult.restingOrder {
-                        showMiniReview("지정가 접수 · \(resting.remainingQty)주 대기 중 — 체결되면 알려드릴게요")
-                    }
-                    session.persistState()
-                case .failure(let error):
-                    orderErrorMessage = error.userMessage()
-                }
-            }
-
+                       allowsLimit: store.progress.unlockLevel >= UnlockLevel.orderBook,
+                       onComplete: handleOrder)
         }
         .sensoryFeedback(.success, trigger: lastFill?.id)
         .sensoryFeedback(.success, trigger: session.limitFillNotice)
@@ -290,16 +277,16 @@ struct TradingView: View {
 
     private var symbolPicker: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: isWide ? 12 : 6) {
                 ForEach(SymbolCatalog.all) { spec in
                     let selected = session.activeSymbolCode == spec.code
                     Button {
                         session.activeSymbolCode = spec.code
                     } label: {
                         Text(spec.name)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.system(size: isWide ? 14 : 12, weight: .medium))
                             .foregroundStyle(selected ? SeedTheme.inverse : SeedTheme.textSecondary)
-                            .padding(.horizontal, 11).padding(.vertical, 6)
+                            .padding(.horizontal, isWide ? 16 : 11).padding(.vertical, isWide ? 9 : 6)
                             .background(selected ? SeedTheme.textPrimary : SeedTheme.card, in: Capsule())
                     }
                 }
@@ -310,7 +297,7 @@ struct TradingView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Text(spec.name)
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.system(size: isWide ? 14 : 12, weight: .medium))
                             Text("ETF")
                                 .font(.system(size: 8, weight: .bold))
                                 .foregroundStyle(SeedTheme.violetDeep)
@@ -318,14 +305,14 @@ struct TradingView: View {
                                 .background(SeedTheme.violetTint, in: Capsule())
                         }
                         .foregroundStyle(SeedTheme.textSecondary)
-                        .padding(.horizontal, 11).padding(.vertical, 6)
+                        .padding(.horizontal, isWide ? 16 : 11).padding(.vertical, isWide ? 9 : 6)
                         .background(SeedTheme.card, in: Capsule())
                     }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, isWide ? 20 : 16)
         }
-        .padding(.top, 8)
+        .padding(.top, isWide ? 12 : 8)
         .sheet(item: $selectedETF) { spec in
             ETFDetailView(session: session, store: store, spec: spec)
         }
@@ -418,8 +405,7 @@ struct TradingView: View {
 
     private var marketTabPicker: some View {
         HStack(spacing: 16) {
-            let tabs = isWide ? [(0, "차트"), (2, "정보")] : [(0, "차트"), (1, "호가"), (2, "정보")]
-            ForEach(tabs, id: \.0) { index, title in
+            ForEach([(0, "차트"), (1, "호가"), (2, "정보")], id: \.0) { index, title in
                 Button {
                     marketTab = index
                 } label: {
@@ -501,7 +487,12 @@ struct TradingView: View {
             Button {
                 session.skipToNextCandle()
             } label: {
-                Label("다음 캔들", systemImage: "chevron.right.2")
+                // 주문 패널이 열린 반쪽 폭에선 글자가 세로로 꺾이므로 아이콘만
+                ViewThatFits(in: .horizontal) {
+                    Label("다음 캔들", systemImage: "chevron.right.2")
+                    Image(systemName: "chevron.right.2")
+                        .accessibilityLabel("다음 캔들")
+                }
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(SeedTheme.textSecondary)
                     .padding(.horizontal, 12).padding(.vertical, 5)
@@ -543,10 +534,7 @@ struct TradingView: View {
         let portfolio = session.engine.portfolio
         let price = session.engine.lastPrice
         let unrealized = portfolio.unrealizedPnL(at: price)
-        // 넓은 화면의 오른쪽 열은 폭이 좁아 지표를 세로로 쌓는다
-        let layout = isWide ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-                            : AnyLayout(HStackLayout(spacing: 16))
-        return layout {
+        return HStack(spacing: 16) {
             metric("현금", "\(portfolio.cash.formatted())원")
             if portfolio.qty > 0 {
                 // 보유분은 주 수가 아니라 "지금 팔면 얼마"가 결정의 단위 — 평가금액을 함께
@@ -558,12 +546,10 @@ struct TradingView: View {
             } else {
                 metric("보유", "0주")
             }
-            if !isWide { Spacer() }
+            Spacer()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(SeedTheme.band)
     }
 
     private func metric(_ label: String, _ value: String, color: Color = SeedTheme.textPrimary) -> some View {
@@ -571,33 +557,6 @@ struct TradingView: View {
             Text(label).font(.system(size: 11)).foregroundStyle(SeedTheme.textSecondary)
             Text(value).font(.system(size: 13, weight: .semibold)).foregroundStyle(color)
         }
-    }
-
-    // MARK: 넓은 화면 하단 — 호가 | 계좌·매매, 두 열 사이 간격이 화면 가운데(접힘선)에 온다
-
-    private var wideControls: some View {
-        HStack(alignment: .top, spacing: 24) {
-            Group {
-                if store.progress.unlockLevel >= UnlockLevel.orderBook {
-                    ScrollView { OrderBookView(engine: session.engine) }
-                } else {
-                    OrderBookLockedView()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-
-            VStack(spacing: 0) {
-                portfolioStrip
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                Spacer(minLength: 8)
-                orderButtons
-                    .padding(.horizontal, -12)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .frame(height: min(380, max(240, containerHeight * 0.42)))
     }
 
     // MARK: 주문 버튼 (한국식: 매도 파랑 / 매수 빨강)
@@ -618,7 +577,7 @@ struct TradingView: View {
     private func orderButton(_ title: String, color: Color, side: Side) -> some View {
         Button {
             session.orderSheetOpened()
-            orderSide = side
+            if isWide { panelSide = side } else { orderSide = side }
         } label: {
             Text(title)
                 .font(.system(size: 16, weight: .semibold))
@@ -626,6 +585,48 @@ struct TradingView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
                 .background(color, in: RoundedRectangle(cornerRadius: 14))
+        }
+    }
+
+    /// 주문 결과 처리 — 시트와 넓은 화면의 주문 패널이 같이 쓴다.
+    private func handleOrder(_ result: Result<OrderOutcome, OrderError>, tag: TradeReasonTag, avgCostBefore: Double) {
+        switch result {
+        case .success(.market(let fill)):
+            store.record(fill: fill, tag: tag, symbol: session.activeSpec.name,
+                         avgCostBeforeOrder: avgCostBefore,
+                         atTick: session.engine.tick,
+                         atCandleIndex: session.engine.candles.count)
+            session.persistState()
+            lastFill = fill
+            if !hasTraded {
+                // 첫 매매 — 의미 있는 순간에 주간 복기 알림 권한을 묻는다 (B)
+                SeedNotifications.requestThenScheduleAll(
+                    weeklyTradeCount: store.weeklyTradeCount(),
+                    dailyDoneToday: store.isLessonDone(DailyMarket.id()))
+            }
+            hasTraded = true
+            showMiniReview(store.miniReview(for: tag))
+            // 첫 수익 실현 매도 — 평가 요청 모멘트 (시트 닫힌 뒤 발동)
+            if fill.side == .sell, avgCostBefore > 0,
+               fill.avgFillPrice > avgCostBefore {
+                pendingReviewMoment = .firstProfit
+            }
+        case .success(.limit(let limitResult)):
+            if let immediate = limitResult.immediateFill {
+                store.record(fill: immediate, tag: tag, symbol: session.activeSpec.name,
+                             avgCostBeforeOrder: avgCostBefore,
+                             atTick: session.engine.tick,
+                             atCandleIndex: session.engine.candles.count,
+                             wasLimit: true)
+                lastFill = immediate
+                hasTraded = true
+            }
+            if let resting = limitResult.restingOrder {
+                showMiniReview("지정가 접수 · \(resting.remainingQty)주 대기 중 — 체결되면 알려드릴게요")
+            }
+            session.persistState()
+        case .failure(let error):
+            orderErrorMessage = error.userMessage()
         }
     }
 
